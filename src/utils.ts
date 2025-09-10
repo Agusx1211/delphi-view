@@ -16,7 +16,7 @@ export const backgroundDistinctFrom = (parentBackground1: number, salt: number, 
   const DISTANCE = 10;
 
   // Compute the hash
-  const hash = ethers.keccak256(abiCoder.encode(['uint256', 'string'], [parentBackground1, salt]));
+  const hash = ethers.keccak256(abiCoder.encode(['uint256', 'string'], [parentBackground1, String(salt)]));
 
   // Calculate a deterministic yet distinct value from the hash
   let colorValue = parseInt(hash.slice(2, 10), 16) % (256 - MIN_VALUE) + MIN_VALUE;

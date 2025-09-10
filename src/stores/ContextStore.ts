@@ -22,4 +22,4 @@ export const SEQUENCE_CONTEXT: commons.context.VersionedContext = {
   }
 }
 
-export const HIGHEST_VERSION = 2
+export const HIGHEST_VERSION = 3

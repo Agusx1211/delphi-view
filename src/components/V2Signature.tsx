@@ -111,7 +111,7 @@ export const SignatureRecover: Component<{
             data: calldata,
           });
           if (!parsedTx) {
-            throw new Error()
+            throw new Error();
           }
           const [txs, nonce] = parsedTx.args;
           const sequenceTxs = txs.map(
@@ -194,13 +194,14 @@ export const SignatureRecover: Component<{
     setDigest("");
     setSubdigest("");
     setNonce("");
-    setMessage("")
+    setMessage("");
     props.setErrorRecover("");
     props.setRecovered(undefined);
   };
 
   const recover = async () => {
     if (!subdigest()) return;
+    console.log("lego");
     props.setErrorRecover("");
     setRecovering(true);
     props.setRecovered(undefined);
@@ -403,7 +404,13 @@ export const SignatureRecover: Component<{
             <Button onClick={handleAddTx}>Add Transaction</Button>
           </Grid>
           <Grid item xs={12} sx={{ marginTop: "20px" }}>
-            <Typography sx={{ fontSize: 14, marginBottom: "20px" }} color="text.secondary" textAlign="center">OR</Typography>
+            <Typography
+              sx={{ fontSize: 14, marginBottom: "20px" }}
+              color="text.secondary"
+              textAlign="center"
+            >
+              OR
+            </Typography>
             <TextField
               onChange={(e) => setMessage(e.target.value)}
               value={message()}
@@ -544,14 +551,12 @@ export const V2SignatureView: Component<{
             Decoded / Recovered
           </Typography>
           <Show when={recovered() || props.recovered}>
-            {(recovered() || props.recovered) && (
-              <RecoveredSigView
-                signature={getRecoveredSignature(
-                  recovered() || props.recovered,
-                  onlyTopSig
-                )}
-              />
-            )}
+            <RecoveredSigView
+              signature={getRecoveredSignature(
+                recovered() || props.recovered,
+                onlyTopSig
+              )}
+            />
           </Show>
           <Show when={errorRecover() && !(recovered() || props.recovered)}>
             <Box textAlign="left" sx={{ marginBottom: "20px" }}>
@@ -637,6 +642,10 @@ export const V2UnrecoveredSignatureView: Component<{
 
     if (v2.signature.isUnrecoveredSignatureLeaf(props.node)) {
       return { label: "Unrecovered signature", color: "blue" };
+    }
+
+    if (v2.signature.isSignature(props.node)) {
+      return { label: "Signature", color: "green" };
     }
 
     if (v2.config.isSignerLeaf(props.node)) {

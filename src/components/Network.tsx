@@ -1,6 +1,6 @@
 import { Component, For, Show, useContext } from "solid-js";
 import { Box, Button, Card, CardActions, CardContent, Divider, Grid, LinearProgress, List, ListItem, Skeleton, Typography } from "@suid/material"
-import { AccountStatusStore } from "../stores/AccountStatusStore";
+import { AccountStatusStore, AccountStatusStoreV3 } from "../stores/AccountStatusStore";
 import { NetworkConfig } from '@0xsequence/network'
 import { Flag } from "./commons/Flag";
 import { HIGHEST_VERSION } from "../stores/ContextStore";
@@ -16,9 +16,12 @@ import { commons } from "@0xsequence/core"
 import { sendTransaction, switchChain } from '@web3-onboard/wagmi'
 import { ConnectedChain, OnboardAPI, WalletState } from "@web3-onboard/solid";
 import { accountFor } from "../stores/Sequence";
+import { Wallet } from "@0xsequence/wallet-core";
+import { Hex } from 'ox'
+import { Signature as SequenceSignature } from "@0xsequence/wallet-primitives";
 
 
-export const NetworksView: Component<{ wallet: WalletState | null ,store: AccountStatusStore, onboard: OnboardAPI, getChain: (walletLabel: string) => ConnectedChain | null }> = (props) => {
+export const NetworksView: Component<{ wallet: WalletState | null ,store: AccountStatusStoreV3, onboard: OnboardAPI, getChain: (walletLabel: string) => ConnectedChain | null }> = (props) => {
   const sideContext = useContext(SideContext)
 
   const selected = () => {
@@ -55,7 +58,7 @@ export const NetworksView: Component<{ wallet: WalletState | null ,store: Accoun
   </Box>
 }
 
-export const NetworkCardView: Component<{ wallet: WalletState | null ,network: NetworkConfig, store: AccountStatusStore, selected: boolean, onExpand: () => void, onClose: () => void, onboard: OnboardAPI, getChain: (walletLabel: string) => ConnectedChain | null }> = (props) => {
+export const NetworkCardView: Component<{ wallet: WalletState | null ,network: NetworkConfig, store: AccountStatusStoreV3, selected: boolean, onExpand: () => void, onClose: () => void, onboard: OnboardAPI, getChain: (walletLabel: string) => ConnectedChain | null }> = (props) => {
   const handleDeploy = async () => {
     const wagmiConfig = props.onboard.state.get().wagmiConfig
     if (props.wallet && wagmiConfig) {
@@ -64,15 +67,14 @@ export const NetworkCardView: Component<{ wallet: WalletState | null ,network: N
         await switchChain(wagmiConfig, { connector: wagmiConnector, chainId: props.network.chainId })
         return
       }
-      const account = accountFor({address: props.store.address})
+      const account = new Wallet(props.store.address as `0x${string}`)
       const status = props.store.status(props.network.chainId)
       if (status) {
-        const decorated = await account.buildBootstrapTransactions(status, props.network.chainId)
-        const encoded = commons.transaction.encodeBundleExecData(decorated)
+        const decorated = await account.buildDeployTransaction()
         await sendTransaction(wagmiConfig, {
           chainId: props.network.chainId,
-          to: decorated.entrypoint as `0x${string}`,
-          data: encoded as `0x${string}`,
+          to: decorated.to,
+          data: decorated.data,
         })
       }
     }
@@ -95,21 +97,21 @@ export const NetworkCardView: Component<{ wallet: WalletState | null ,network: N
             Image Hash
           </Typography>
           <Typography variant="body2" noWrap>
-            {status.onChain.imageHash}
+            {status.onChainImageHash}
           </Typography>
           <Typography sx={{ fontSize: 14 }} color="text.secondary" gutterBottom>
             Version
           </Typography>
           <Typography variant="body2">
-            {status.onChain.version}
+            3
           </Typography>
           <Typography sx={{ fontSize: 14 }} color="text.secondary" gutterBottom>
             Deployed
           </Typography>
           <Typography variant="body2">
-            {status.onChain.deployed ? 'Yes' : 'No'}
+            {status.isDeployed ? 'Yes' : 'No'}
           </Typography>
-          <Button disabled={status.onChain.deployed} onClick={handleDeploy} size="small">Deploy</Button>
+          <Button disabled={status.isDeployed} onClick={handleDeploy} size="small">Deploy</Button>
         </>}
       </Show>
     </CardContent>
@@ -124,17 +126,17 @@ export const NetworkCardView: Component<{ wallet: WalletState | null ,network: N
   </Card>
 }
 
-export const NetworkView: Component<{ store: AccountStatusStore, network: NetworkConfig }> = (props) => {
-  const willSkip = (presigned: tracker.PresignedConfigLink) => {
-    const shortPath = props.store.statusShort(props.network.chainId)
+export const NetworkView: Component<{ store: AccountStatusStoreV3, network: NetworkConfig }> = (props) => {
+  const willSkip = (presigned: { imageHash: Hex.Hex; signature: SequenceSignature.RawSignature }) => {
+    const shortPath = props.store.status(props.network.chainId)
     if (!shortPath) return false
-    return shortPath?.presignedConfigurations.find((l) => l.nextImageHash === presigned.nextImageHash) === undefined
+    return shortPath?.pendingUpdates.find((l) => l.imageHash === presigned.imageHash) === undefined
   }
 
-  const skipSignature = (presigned: tracker.PresignedConfigLink) => {
-    const shortPath = props.store.statusShort(props.network.chainId)
+  const skipSignature = (presigned: { imageHash: Hex.Hex; signature: SequenceSignature.RawSignature }) => {
+    const shortPath = props.store.status(props.network.chainId)
     if (!shortPath) return
-    const sig = shortPath?.presignedConfigurations.find((l) => l.nextImageHash === presigned.nextImageHash)?.signature
+    const sig = shortPath?.pendingUpdates.find((l) => l.imageHash === presigned.imageHash)?.signature
     if (sig === presigned.signature) return
     return sig
   }
@@ -153,13 +155,11 @@ export const NetworkView: Component<{ store: AccountStatusStore, network: Networ
         <h3>{toUpperFirst(props.network.name)} details</h3>
         <Grid container spacing={2}>
           <ImageHashFlag grid label="Image Hash (final)" value={status.imageHash} />
-          <ImageHashFlag grid label="Image Hash (onchain)" value={status.onChain.imageHash} />
-          <Flag grid label="Version" value={status.version.toString()} status={status.version === HIGHEST_VERSION ? 'green' : 'yellow'} />
-          <Flag grid label="Version (onchain)" value={status.onChain.version.toString()} status={status.onChain.version === HIGHEST_VERSION ? 'green' : 'yellow'} />
-          <Flag grid label="Fully migrated" value={status.fullyMigrated ? 'Yes' : 'No'} status={status.fullyMigrated ? 'green' : 'red'} />
-          <Flag grid label="Deployed" value={status.onChain.deployed ? 'Yes' : 'No'} status={status.onChain.deployed ? 'green' : 'red'} />
-          <Flag grid label="Can onchain validate (v2)" value={status.canOnchainValidate ? 'Yes' : 'No'} status={status.canOnchainValidate ? 'green' : 'red'} />
-          <Flag grid label="Checkpoint (lazy)" value={status.checkpoint.toString()} />
+          <ImageHashFlag grid label="Image Hash (onchain)" value={status.onChainImageHash} />
+          <Flag grid label="Version" value={"3"} status={3 === HIGHEST_VERSION ? 'green' : 'yellow'} />
+          <Flag grid label="Version (onchain)" value={"3"} status={3 === HIGHEST_VERSION ? 'green' : 'yellow'} />
+          <Flag grid label="Deployed" value={status.isDeployed ? 'Yes' : 'No'} status={status.isDeployed ? 'green' : 'red'} />
+          <Flag grid label="Checkpoint (lazy)" value={status.configuration.checkpoint.toString()} />
         </Grid>
 
         {/* Display chain of presigned configurations */}
@@ -170,23 +170,23 @@ export const NetworkView: Component<{ store: AccountStatusStore, network: Networ
               <Circle fontSize="large" style={{ color: 'blue '}} />
               <Box sx={{ marginLeft: 2 }}>
                 <Typography sx={{ fontSize: 14 }} color="text.secondary" gutterBottom>
-                  {status.presignedConfigurations.length === 0 ? 'Initial Image hash' : 'Image hash'}
+                  {status.pendingUpdates.length === 0 ? 'Initial Image hash' : 'Image hash'}
                 </Typography>
                 <Typography variant="code" noWrap>
-                  {status.onChain.imageHash}
+                  {status.onChainImageHash}
                 </Typography>
                 <Typography variant="code" ml='0.5rem'>
-                  <a href="#" onClick={() => setInput2(status.onChain.imageHash)}>{"[->]"}</a>
+                  <a href="#" onClick={() => setInput2(status.onChainImageHash)}>{"[->]"}</a>
                 </Typography>
               </Box>
             </Box>
           </ListItem>
           <Divider/>
-          <For each={status.presignedConfigurations}>{(c, i) =>
+          <For each={status.pendingUpdates}>{(c, i) =>
             <>
               <ListItem disableGutters>
                 <Box sx={{ display: 'flex', alignItems: 'center', marginBottom: 2 }}>
-                  <Show when={i() !== status.presignedConfigurations.length - 1} fallback={<>
+                  <Show when={i() !== status.pendingUpdates.length - 1} fallback={<>
                     <Circle fontSize="large" style={{ color: 'green '}} />
                   </>}>
                     <Show when={!willSkip(c)} fallback={
@@ -198,24 +198,24 @@ export const NetworkView: Component<{ store: AccountStatusStore, network: Networ
                   <Box sx={{ marginLeft: 2 }}>
                     <Typography sx={{ fontSize: 14 }} color="text.secondary">
                       {
-                        i() !== status.presignedConfigurations.length - 1 ? 
+                        i() !== status.pendingUpdates.length - 1 ? 
                         (willSkip(c) ? 'Skippable next image hash' : 'Next image hash') : 'Final image hash'
                       }
                     </Typography>
                     <Typography variant="code" noWrap>
-                      {c.nextImageHash}
+                      {c.imageHash}
                     </Typography>
                     <Typography variant="code" ml='0.5rem'>
-                      <a href="#" onClick={() => setInput2(c.nextImageHash)}>{"[->]"}</a>
+                      <a href="#" onClick={() => setInput2(c.imageHash)}>{"[->]"}</a>
                     </Typography>
                     <Typography sx={{ fontSize: 14 }} color="text.secondary">
                       Signature
                     </Typography>
                     <Typography variant="code" style={{ "overflow-wrap": 'break-word'}} flexWrap="wrap">
-                      {c.signature}
+                      {Hex.fromBytes(SequenceSignature.encodeSignature(c.signature))}
                     </Typography>
                     <Typography variant="code" ml='0.5rem'>
-                      <a href="#" onClick={() => setInput2(c.signature)}>{"[->]"}</a>
+                      <a href="#" onClick={() => setInput2(Hex.fromBytes(SequenceSignature.encodeSignature(c.signature)))}>{"[->]"}</a>
                     </Typography>
                     <Show when={skipSignature(c)} keyed>
                       {(ssig) => <>
@@ -223,10 +223,10 @@ export const NetworkView: Component<{ store: AccountStatusStore, network: Networ
                         Skip signature
                       </Typography>
                       <Typography variant="code" style={{ "overflow-wrap": 'break-word'}} flexWrap="wrap">
-                        {ssig}
+                        {Hex.fromBytes(SequenceSignature.encodeSignature(ssig))}
                       </Typography>
                       <Typography variant="code" ml='0.5rem'>
-                        <a href="#" onClick={() => setInput2(ssig)}>{"[->]"}</a>
+                        <a href="#" onClick={() => setInput2(Hex.fromBytes(SequenceSignature.encodeSignature(ssig)))}>{"[->]"}</a>
                       </Typography>
                       </>}
                     </Show>

@@ -3,11 +3,11 @@ import { Box, Grid, LinearProgress, Paper } from "@suid/material"
 import { NetworksView } from "./Network";
 import { Flag, FlagStatus } from "./commons/Flag";
 import { HIGHEST_VERSION } from "../stores/ContextStore";
-import { AccountStatusStore, createStatusStore } from "../stores/AccountStatusStore";
+import { AccountStatusStore, AccountStatusStoreV3, createStatusStore, createStatusStoreV3 } from "../stores/AccountStatusStore";
 import { ImageHashFlag } from "./commons/ImageHashFlag";
 import { ConnectedChain, OnboardAPI, WalletState } from "@web3-onboard/solid";
 
-export const GlobalAccountView: Component<{ store: AccountStatusStore }> = (props) => {
+export const GlobalAccountView: Component<{ store: AccountStatusStoreV3 }> = (props) => {
   const [someFailed, setSomeFailed] = createSignal(false)
 
   createEffect(() => {
@@ -20,7 +20,7 @@ export const GlobalAccountView: Component<{ store: AccountStatusStore }> = (prop
       return {}
     }
 
-    return { value: props.store.status(loaded.chainId)!.original.imageHash }
+    return { value: props.store.status(loaded.chainId)!.imageHash }
   }
 
   const initialVersion = () => {
@@ -29,7 +29,7 @@ export const GlobalAccountView: Component<{ store: AccountStatusStore }> = (prop
       return {}
     }
 
-    const version = props.store.status(loaded.chainId)!.original.version
+    const version = 3
     return { value: version.toString(), status: version === HIGHEST_VERSION ? 'green' : 'yellow' as FlagStatus }
   }
 
@@ -43,11 +43,11 @@ export const GlobalAccountView: Component<{ store: AccountStatusStore }> = (prop
       return { value: 'Unknown', status: 'red' as FlagStatus }
     }
 
-    if (props.store.networks.every((s) => props.store.status(s.chainId)?.version === HIGHEST_VERSION)) {
+    if (props.store.networks.every((s) => 3 === HIGHEST_VERSION)) {
       return { value: 'Yes', status: 'green' as FlagStatus }
     }
 
-    if (props.store.networks.some((s) => props.store.status(s.chainId)?.version === HIGHEST_VERSION)) {
+    if (props.store.networks.some((s) => 3 === HIGHEST_VERSION)) {
       return { value: 'Partially', status: 'yellow' as FlagStatus }
     }
 
@@ -65,7 +65,7 @@ export const GlobalAccountView: Component<{ store: AccountStatusStore }> = (prop
     }
 
     // Compute how many different image hashes we have
-    const imageHashes = new Set(props.store.networks.map((s) => props.store.status(s.chainId)?.imageHash))
+    const imageHashes = new Set(props.store.networks.map((s) => props.store.status(s.chainId)?.onChainImageHash))
     if (imageHashes.size === 1) {
       return { value: imageHashes.values().next().value as string, status: 'green' as FlagStatus }
     }
@@ -85,7 +85,7 @@ export const GlobalAccountView: Component<{ store: AccountStatusStore }> = (prop
 }
 
 export const AccountView: Component<{ address: string, wallet: WalletState | null, onboard: OnboardAPI, getChain: (walletLabel: string) => ConnectedChain | null }> = (props) => {
-  const store = createStatusStore(props.address)
+  const store = createStatusStoreV3(props.address)
 
   const loading = () => store.networks.every((n) => store.loading(n.chainId))
 

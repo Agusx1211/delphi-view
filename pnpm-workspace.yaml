@@ -1,0 +1,2 @@
+overrides:
+  wallet-core: link:../../.local/share/pnpm/global/5/node_modules/@0xsequence/wallet-core
